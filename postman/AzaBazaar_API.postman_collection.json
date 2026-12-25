@@ -1,66 +1,832 @@
 {
   "info": {
-    "name": "AzaBazaar Enterprise X API",
+    "name": "AzaBazaar API (v43.0)",
+    "description": "Official Postman collection for AzaBazaar Merchant REST API v43.0. Covers Wallets, VTU (Airtime, Data & MTN FibreX), Airtime-to-Cash, Utility Bills, PVA/Email OTP/eSIM/Proxies, Social Media Boost (SMM), Crypto & Giftcards, Banks/NUBAN Payouts, and Webhooks.\n\nDocs: https://developer.azabazaar.com\nLive Base URL: https://api.azabazaar.com\nSandbox Base URL: https://sandbox.azabazaar.com\n\nOrder Cooldown: All order endpoints enforce Idempotency-Key deduplication, a 3s pacing interval, and a 20s duplicate-order window (HTTP 429 + Retry-After).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "base_url", "value": "https://sandbox.azabazaar.com" },
-    { "key": "api_key", "value": "azb_test_YOUR_SANDBOX_KEY" }
+    { "key": "base_url", "value": "https://sandbox.azabazaar.com", "type": "string" },
+    { "key": "api_key", "value": "sk_test_YOUR_SANDBOX_KEY", "type": "string" },
+    { "key": "last_vtu_ref", "value": "", "type": "string" },
+    { "key": "last_fibrex_ref", "value": "", "type": "string" },
+    { "key": "last_a2c_identifier", "value": "", "type": "string" },
+    { "key": "last_a2c_ref", "value": "", "type": "string" },
+    { "key": "last_bill_ref", "value": "", "type": "string" },
+    { "key": "last_pva_ref", "value": "", "type": "string" },
+    { "key": "last_social_service_id", "value": "", "type": "string" },
+    { "key": "last_social_ref", "value": "", "type": "string" },
+    { "key": "last_refill_id", "value": "", "type": "string" },
+    { "key": "last_transfer_ref", "value": "", "type": "string" }
   ],
   "auth": {
     "type": "bearer",
-    "bearer": [{ "key": "token", "value": "{{api_key}}", "type": "string" }]
+    "bearer": [
+      { "key": "token", "value": "{{api_key}}", "type": "string" }
+    ]
   },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code === 429) {",
+          "  const retryAfter = pm.response.headers.get('Retry-After') || 'N/A';",
+          "  const pace = pm.response.headers.get('X-Order-Cooldown-Seconds') || 'N/A';",
+          "  const dupWin = pm.response.headers.get('X-Order-Duplicate-Window') || 'N/A';",
+          "  console.warn(`[429 Cooldown] Retry-After: ${retryAfter}s | Pace: ${pace}s | DupWindow: ${dupWin}s`);",
+          "}",
+          "const reqId = pm.response.headers.get('X-Request-ID');",
+          "if (reqId) { console.log(`[AzaBazaar] Request-ID: ${reqId} | HTTP ${pm.response.code}`); }"
+        ]
+      }
+    }
+  ],
   "item": [
     {
-      "name": "1. Get Wallet Balance",
-      "request": { "method": "GET", "url": "{{base_url}}/api/wallet/balance" }
+      "name": "0. System & Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/health"
+          }
+        }
+      ]
     },
     {
-      "name": "2. Get Telecom Networks",
-      "request": { "method": "GET", "url": "{{base_url}}/api/vtu/networks" }
-    },
-    {
-      "name": "3. Get MTN Data Plans",
-      "request": { "method": "GET", "url": "{{base_url}}/api/vtu/plans?network_id=1&category=data" }
-    },
-    {
-      "name": "4. Purchase Airtime",
-      "request": {
-        "method": "POST",
-        "header": [
-          { "key": "Content-Type", "value": "application/json" },
-          { "key": "X-Idempotency-Key", "value": "pm-air-{{$timestamp}}" }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"service_category\": \"airtime\",\n  \"phone\": \"08069309367\",\n  \"amount\": 100,\n  \"network_id\": 1\n}"
+      "name": "1. Wallets, Settlement & Ledger",
+      "item": [
+        {
+          "name": "Get Wallet Balance",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/wallet/balance"
+          }
         },
-        "url": "{{base_url}}/api/vtu/purchase"
-      }
-    },
-    {
-      "name": "5. Purchase Data Bundle",
-      "request": {
-        "method": "POST",
-        "header": [
-          { "key": "Content-Type", "value": "application/json" },
-          { "key": "X-Idempotency-Key", "value": "pm-data-{{$timestamp}}" }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"service_category\": \"data\",\n  \"phone\": \"08069309367\",\n  \"service_id\": \"MT-0112\",\n  \"network_id\": 1\n}"
+        {
+          "name": "Get Settlement Account",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/wallet/settlement"
+          }
         },
-        "url": "{{base_url}}/api/vtu/purchase"
-      }
+        {
+          "name": "Update Settlement Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account_number\": \"0123456789\",\n  \"bank_code\": \"058\",\n  \"auto_settlement_enabled\": true,\n  \"settlement_schedule\": \"daily\"\n}"
+            },
+            "url": "{{base_url}}/wallet/settlement"
+          }
+        },
+        {
+          "name": "List API Transactions",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/transactions?limit=20&offset=0"
+          }
+        }
+      ]
     },
     {
-      "name": "6. Check Order Status",
-      "request": { "method": "GET", "url": "{{base_url}}/api/vtu/status?reference=SBX-VTU-XXXXXX" }
+      "name": "2. VTU Telecom (Airtime, Data & MTN FibreX)",
+      "item": [
+        {
+          "name": "Get Telecom Networks & Live Availability",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/vtu/networks"
+          }
+        },
+        {
+          "name": "Get MTN Data Plans",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/vtu/plans?network_id=1&category=data"
+          }
+        },
+        {
+          "name": "Get MTN Airtime Discount & Limits",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/vtu/plans?network_id=1&category=airtime"
+          }
+        },
+        {
+          "name": "Get MTN FibreX Plans",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/vtu/fibrex/plans"
+          }
+        },
+        {
+          "name": "Verify MTN FibreX Customer ID",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fibrex_number\": \"FN12345\"\n}"
+            },
+            "url": "{{base_url}}/vtu/fibrex/verify"
+          }
+        },
+        {
+          "name": "Purchase Airtime",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j && j.order_reference) { pm.collectionVariables.set('last_vtu_ref', j.order_reference); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "pm-air-{{$timestamp}}-{{$randomInt}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service_category\": \"airtime\",\n  \"phone\": \"08069309367\",\n  \"amount\": 100,\n  \"network_id\": 1,\n  \"airtime_type\": \"VTU\"\n}"
+            },
+            "url": "{{base_url}}/vtu/purchase"
+          }
+        },
+        {
+          "name": "Purchase Data Bundle",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j && j.order_reference) { pm.collectionVariables.set('last_vtu_ref', j.order_reference); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "pm-data-{{$timestamp}}-{{$randomInt}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service_category\": \"data\",\n  \"phone\": \"08069309367\",\n  \"service_id\": \"MT-0112\",\n  \"network_id\": 1\n}"
+            },
+            "url": "{{base_url}}/vtu/purchase"
+          }
+        },
+        {
+          "name": "Activate MTN FibreX Plan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j && j.order_reference) { pm.collectionVariables.set('last_fibrex_ref', j.order_reference); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "pm-fbx-{{$timestamp}}-{{$randomInt}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service_category\": \"fibrex\",\n  \"fibrex_number\": \"FN12345\",\n  \"service_id\": \"FX-0001\",\n  \"network_id\": 1\n}"
+            },
+            "url": "{{base_url}}/vtu/purchase"
+          }
+        },
+        {
+          "name": "Check VTU Order Status",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/vtu/status?reference={{last_vtu_ref}}"
+          }
+        },
+        {
+          "name": "Check FibreX Order Status",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/vtu/status?reference={{last_fibrex_ref}}"
+          }
+        }
+      ]
     },
     {
-      "name": "7. Get NIP Banks List",
-      "request": { "method": "GET", "url": "{{base_url}}/api/banks" }
+      "name": "3. Airtime-to-Cash Conversion",
+      "item": [
+        {
+          "name": "Get Conversion Rates",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/airtime-cash/rates?network=MTN"
+          }
+        },
+        {
+          "name": "Step 1: Send Carrier OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"08031234567\",\n  \"network\": \"MTN\",\n  \"amount\": 5000\n}"
+            },
+            "url": "{{base_url}}/airtime-cash/otp"
+          }
+        },
+        {
+          "name": "Step 2: Verify Carrier OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const id = j && (j.identifier || j.session_id);",
+                  "if (id) { pm.collectionVariables.set('last_a2c_identifier', id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"08031234567\",\n  \"network\": \"MTN\",\n  \"otp\": \"123456\",\n  \"amount\": 5000\n}"
+            },
+            "url": "{{base_url}}/airtime-cash/verify-otp"
+          }
+        },
+        {
+          "name": "Step 3: Liquidate Airtime to Bank",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j && j.reference) { pm.collectionVariables.set('last_a2c_ref', j.reference); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "pm-a2c-{{$timestamp}}-{{$randomInt}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"08031234567\",\n  \"network\": \"MTN\",\n  \"amount\": 5000,\n  \"share_pin\": \"1234\",\n  \"identifier\": \"{{last_a2c_identifier}}\",\n  \"use_settlement_account\": true\n}"
+            },
+            "url": "{{base_url}}/airtime-cash/liquidate"
+          }
+        },
+        {
+          "name": "Submit USSD Transfer Order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j && j.reference) { pm.collectionVariables.set('last_a2c_ref', j.reference); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sender_phone\": \"08031234567\",\n  \"network\": \"MTN\",\n  \"amount\": 2000,\n  \"use_settlement_account\": true\n}"
+            },
+            "url": "{{base_url}}/airtime-cash/ussd"
+          }
+        },
+        {
+          "name": "Submit Recharge Card PIN",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"08031234567\",\n  \"network\": \"MTN\",\n  \"amount\": 1000,\n  \"card_pin\": \"1234567890123456\",\n  \"use_settlement_account\": true\n}"
+            },
+            "url": "{{base_url}}/airtime-cash/pin"
+          }
+        },
+        {
+          "name": "Requery Airtime-to-Cash Order",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/airtime-cash/requery?reference={{last_a2c_ref}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Utility Bills (Power, Cable TV, Education)",
+      "item": [
+        {
+          "name": "List Bill Services",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/bills/services?type=electricity"
+          }
+        },
+        {
+          "name": "List Bill Packages",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/bills/packages?service_code=dstv"
+          }
+        },
+        {
+          "name": "Validate Customer Meter / Smartcard",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service_code\": \"ikeja-electric\",\n  \"customer_account\": \"45012345678\",\n  \"meter_type\": \"prepaid\"\n}"
+            },
+            "url": "{{base_url}}/bills/validate"
+          }
+        },
+        {
+          "name": "Pay Utility Bill",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j && j.reference) { pm.collectionVariables.set('last_bill_ref', j.reference); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "pm-bill-{{$timestamp}}-{{$randomInt}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service_code\": \"ikeja-electric\",\n  \"customer_account\": \"45012345678\",\n  \"amount\": 5000,\n  \"meter_type\": \"prepaid\"\n}"
+            },
+            "url": "{{base_url}}/bills/purchase"
+          }
+        },
+        {
+          "name": "Check Bill Order Status",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/bills/status?reference={{last_bill_ref}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. PVA, Email OTP, eSIM & Proxies",
+      "item": [
+        {
+          "name": "List Channels & Categories",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/pva/categories"
+          }
+        },
+        {
+          "name": "List PVA Services",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/pva/services?channel=sms&country=US"
+          }
+        },
+        {
+          "name": "Order Number / Email / eSIM / Proxy",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j && j.order_reference) { pm.collectionVariables.set('last_pva_ref', j.order_reference); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "pm-pva-{{$timestamp}}-{{$randomInt}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service_id\": \"whatsapp_us\",\n  \"channel\": \"sms\"\n}"
+            },
+            "url": "{{base_url}}/pva/order"
+          }
+        },
+        {
+          "name": "Poll OTP / eSIM / Proxy Status",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/pva/sms?reference={{last_pva_ref}}"
+          }
+        },
+        {
+          "name": "Request Another OTP Code",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_reference\": \"{{last_pva_ref}}\"\n}"
+            },
+            "url": "{{base_url}}/pva/resend"
+          }
+        },
+        {
+          "name": "Cancel & Refund PVA Order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_reference\": \"{{last_pva_ref}}\"\n}"
+            },
+            "url": "{{base_url}}/pva/cancel"
+          }
+        },
+        {
+          "name": "List PVA Orders",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/pva/orders?limit=20&status=received"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Social Media Boost (SMM)",
+      "item": [
+        {
+          "name": "List Categories",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/social/categories"
+          }
+        },
+        {
+          "name": "Search Services",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j && Array.isArray(j.services) && j.services[0] && j.services[0].id) {",
+                  "  pm.collectionVariables.set('last_social_service_id', j.services[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/social/services?platform=instagram&has_refill=1&limit=20"
+          }
+        },
+        {
+          "name": "Get Single Service",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/social/service?service_id={{last_social_service_id}}"
+          }
+        },
+        {
+          "name": "Calculate Order Quote",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service_id\": \"{{last_social_service_id}}\",\n  \"quantity\": 100\n}"
+            },
+            "url": "{{base_url}}/social/quote"
+          }
+        },
+        {
+          "name": "Place Social Boost Order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const ref = j && (j.order_reference || j.reference);",
+                  "if (ref) { pm.collectionVariables.set('last_social_ref', ref); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "pm-smm-{{$timestamp}}-{{$randomInt}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service_id\": \"{{last_social_service_id}}\",\n  \"link\": \"https://instagram.com/azabazaar\",\n  \"quantity\": 100\n}"
+            },
+            "url": "{{base_url}}/social/order"
+          }
+        },
+        {
+          "name": "List Social Boost Orders",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/social/orders?limit=20&offset=0"
+          }
+        },
+        {
+          "name": "Check Order Status",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/social/status?reference={{last_social_ref}}"
+          }
+        },
+        {
+          "name": "Cancel Order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reference\": \"{{last_social_ref}}\"\n}"
+            },
+            "url": "{{base_url}}/social/cancel"
+          }
+        },
+        {
+          "name": "Request Refill",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j && j.refill_id) { pm.collectionVariables.set('last_refill_id', String(j.refill_id)); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reference\": \"{{last_social_ref}}\"\n}"
+            },
+            "url": "{{base_url}}/social/refill"
+          }
+        },
+        {
+          "name": "Check Refill Status",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/social/refill/status?refill_id={{last_refill_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Crypto & Giftcards",
+      "item": [
+        {
+          "name": "List Crypto Assets & Rates",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/crypto/assets"
+          }
+        },
+        {
+          "name": "List Giftcard Products",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/giftcards/products"
+          }
+        },
+        {
+          "name": "Submit Giftcard Trade",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "pm-gft-{{$timestamp}}-{{$randomInt}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product_id\": \"gc-itunes-us\",\n  \"card_amount\": 100,\n  \"card_code\": \"X123-ABCD-9988\",\n  \"image_urls\": []\n}"
+            },
+            "url": "{{base_url}}/giftcards/trade"
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Banks & Direct NUBAN Transfers",
+      "item": [
+        {
+          "name": "Get NIP Banks List",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/banks"
+          }
+        },
+        {
+          "name": "Resolve NUBAN Account Name",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account_number\": \"0123456789\",\n  \"bank_code\": \"058\"\n}"
+            },
+            "url": "{{base_url}}/banks/resolve"
+          }
+        },
+        {
+          "name": "Send Direct NUBAN Transfer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j && j.reference) { pm.collectionVariables.set('last_transfer_ref', j.reference); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "pm-trf-{{$timestamp}}-{{$randomInt}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 25000,\n  \"account_number\": \"0123456789\",\n  \"bank_code\": \"058\",\n  \"account_name\": \"JOHN ADEBAYO DOE\",\n  \"narration\": \"Merchant Payout\"\n}"
+            },
+            "url": "{{base_url}}/transfers/send"
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. Webhooks",
+      "item": [
+        {
+          "name": "Get Webhook Configuration",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": "{{base_url}}/webhooks"
+          }
+        },
+        {
+          "name": "Update Webhook Configuration",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpoint_url\": \"https://yourapp.com/webhooks/azabazaar\",\n  \"is_active\": 1\n}"
+            },
+            "url": "{{base_url}}/webhooks"
+          }
+        }
+      ]
     }
   ]
 }
